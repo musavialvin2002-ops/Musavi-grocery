@@ -152,6 +152,40 @@ async function loadProducts() {
   }
 }
 
+async function uploadProductImage(file, onUploaded) {
+  if (!file) return;
+
+  setSettingsMessage("Uploading photo...");
+
+  const formData = new FormData();
+  formData.append("image", file);
+
+  try {
+    const response = await fetch(
+      `${API_URL}/api/owner/upload-product-image`,
+      {
+        method: "POST",
+        headers: {
+          "x-owner-password": ownerPassword,
+        },
+        body: formData,
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Photo upload failed.");
+    }
+
+    onUploaded(data.imageUrl);
+    setSettingsMessage(
+      "Photo uploaded successfully. Save your product changes."
+    );
+  } catch (error) {
+    setSettingsMessage(error.message || "Photo upload failed.");
+  }
+}
 async function loadSellerProducts() {
   setLoadingSellerProducts(true);
   setSellerProductsMessage("");
@@ -711,6 +745,23 @@ return (
     placeholder="e.g. kg, pack, piece"
   />
 
+<label>Choose product photo</label>
+<input
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  onChange={(event) => {
+    const file = event.target.files[0];
+    if (file) {
+      uploadProductImage(file, (imageUrl) => {
+        setNewProduct((current) => ({
+          ...current,
+          imageUrl,
+        }));
+      });
+    }
+    event.target.value = "";
+  }}
+/>
   <label>Product photo URL (optional)</label>
   <input
     type="url"
@@ -807,6 +858,28 @@ return (
               />
             </label>
 
+            <label>
+  Choose a new product photo
+  <input
+    type="file"
+    accept="image/jpeg,image/png,image/webp"
+    onChange={(event) => {
+      const file = event.target.files[0];
+      if (file) {
+        uploadProductImage(file, (imageUrl) => {
+          setProducts((current) =>
+            current.map((item, i) =>
+              i === index
+                ? { ...item, imageUrl, image: imageUrl }
+                : item
+            )
+          );
+        });
+      }
+      event.target.value = "";
+    }}
+  />
+</label>
             <label>
               Product photo URL
               <input

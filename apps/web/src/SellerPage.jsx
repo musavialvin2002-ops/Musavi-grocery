@@ -7,6 +7,54 @@ const API_URL =
 export default function SellerPage() {
   const [sellerMessage, setSellerMessage] = useState("");
   const [sellerSubmitting, setSellerSubmitting] = useState(false);
+  const [uploadedImageUrls, setUploadedImageUrls] = useState([]);
+const [uploadingImages, setUploadingImages] = useState(false);
+async function uploadSellerImages(files) {
+  if (!files || files.length === 0) return;
+
+  if (uploadedImageUrls.length + files.length > 5) {
+    setSellerMessage("You can upload a maximum of 5 photos.");
+    return;
+  }
+
+  setUploadingImages(true);
+  setSellerMessage("Uploading your photos...");
+
+  const formData = new FormData();
+
+  Array.from(files).forEach((file) => {
+    formData.append("images", file);
+  });
+
+  try {
+    const response = await fetch(
+      `${API_URL}/api/seller/upload-product-images`,
+      {
+        method: "POST",
+        body: formData,
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Photo upload failed.");
+    }
+
+    setUploadedImageUrls((current) => [
+      ...current,
+      ...result.imageUrls,
+    ]);
+
+    setSellerMessage("Photos uploaded successfully!");
+  } catch (error) {
+    setSellerMessage(
+      error.message || "Could not upload your photos."
+    );
+  } finally {
+    setUploadingImages(false);
+  }
+}
 
   async function submitProduct(event) {
     event.preventDefault();
@@ -19,6 +67,15 @@ export default function SellerPage() {
     const form = event.currentTarget;
     const formData = new FormData(form);
 
+    const manualImageUrls = formData
+  .getAll("imageUrls")
+  .map((url) => url.trim())
+  .filter(Boolean);
+
+const allImageUrls = [
+  ...uploadedImageUrls,
+  ...manualImageUrls,
+].slice(0, 5);
     const sellerData = {
       sellerName: formData.get("sellerName"),
       sellerPhone: formData.get("sellerPhone"),
@@ -28,8 +85,8 @@ export default function SellerPage() {
       pricePerUnit: Number(formData.get("pricePerUnit")),
       unit: formData.get("unit"),
       description: formData.get("description") || "",
-      imageUrl: formData.getAll("imageUrls").map(url => url.trim()).filter(Boolean)[0] || "",
-      imageUrls: formData.getAll("imageUrls").map(url => url.trim()).filter(Boolean),
+      imageUrl: allImageUrls[0] || "",
+      imageUrls: allImageUrls,
       available: true,
     };
 
@@ -58,6 +115,7 @@ export default function SellerPage() {
       );
 
       form.reset();
+      setUploadedImageUrls([]);
     } catch (error) {
       setSellerMessage(
         error.message || "Submission failed. Please try again."
@@ -223,6 +281,25 @@ export default function SellerPage() {
               Add up to 5 picture links of your product. Clear pictures
               help customers see exactly what you are selling.
             </p>
+            <label htmlFor="seller-photo-upload">
+  Choose product photos (up to 5)
+</label>
+
+<input
+  id="seller-photo-upload"
+  type="file"
+  accept="image/jpeg,image/png,image/webp"
+  multiple
+  onChange={(event) => {
+    uploadSellerImages(event.target.files);
+    event.target.value = "";
+  }}
+/>
+
+<p>
+  Select photos directly from your phone or computer.
+  You can choose up to 5 JPG, PNG or WEBP photos.
+</p>
 
             <label htmlFor="seller-image-1">Picture 1 (main picture)</label>
             <input

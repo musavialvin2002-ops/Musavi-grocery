@@ -9,7 +9,9 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "better-sqlite3": "^13.0.3",
+    "multer": "^2.5.0",
     "pg": "^8.23.1"
   }
 }

@@ -2,6 +2,8 @@
 import express from "express";
 import cors from "cors";
 import "dotenv/config";
+import multer from "multer";
+import { createClient } from "@supabase/supabase-js";
 import { timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 
@@ -21,6 +23,24 @@ import {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 4000;
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SECRET_KEY
+);
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024,
+  },
+  fileFilter: (_req, file, callback) => {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) {
+      return callback(new Error("Only JPG, PNG, and WEBP images are allowed."));
+    }
+
+    callback(null, true);
+  },
+});
 
 async function sendOrderEmail(order) {
   if (!process.env.RESEND_API_KEY) {
@@ -129,7 +149,110 @@ function requireOwner(req, res, next) {
 }
 
 app.use(express.json({ limit: "100kb" }));
+app.post(
+  "/api/owner/upload-product-image",
+  requireOwner,
+  upload.single("image"),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          error: "Please select a product photo.",
+        });
+      }
 
+      const extensions = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      };
+
+      const fileName = `products/${randomUUID()}.${extensions[req.file.mimetype]}`;
+
+      const { error } = await supabase.storage
+        .from("product-images")
+        .upload(fileName, req.file.buffer, {
+          contentType: req.file.mimetype,
+          upsert: false,
+        });
+
+      if (error) {
+        console.error("Photo upload failed:", error.message);
+        return res.status(500).json({
+          error: "Could not upload the product photo.",
+        });
+      }
+
+      const { data } = supabase.storage
+        .from("product-images")
+        .getPublicUrl(fileName);
+
+      return res.json({
+        message: "Photo uploaded successfully.",
+        imageUrl: data.publicUrl,
+      });
+    } catch (error) {
+      console.error("Photo upload failed:", error.message);
+      return res.status(500).json({
+        error: "Could not upload the product photo.",
+      });
+    }
+  }
+);
+
+app.post(
+  "/api/seller/upload-product-images",
+  upload.array("images", 5),
+  async (req, res) => {
+    try {
+      if (!req.files || req.files.length === 0) {
+        return res.status(400).json({
+          error: "Please select at least one photo.",
+        });
+      }
+
+      const extensions = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      };
+
+      const imageUrls = [];
+
+      for (const file of req.files) {
+        const fileName = `seller-products/${randomUUID()}.${extensions[file.mimetype]}`;
+
+        const { error } = await supabase.storage
+          .from("product-images")
+          .upload(fileName, file.buffer, {
+            contentType: file.mimetype,
+            upsert: false,
+          });
+
+        if (error) {
+          throw error;
+        }
+
+        const { data } = supabase.storage
+          .from("product-images")
+          .getPublicUrl(fileName);
+
+        imageUrls.push(data.publicUrl);
+      }
+
+      return res.json({
+        message: "Product photos uploaded successfully.",
+        imageUrls,
+      });
+    } catch (error) {
+      console.error("Seller photo upload failed:", error.message);
+
+      return res.status(500).json({
+        error: "Could not upload the product photos. Please try again.",
+      });
+    }
+  }
+);
 const products = [
   {
     id: "tomatoes",
@@ -379,6 +502,7 @@ app.get("/api/products", async (_req, res) => {
   }
 });
 
+
 app.patch("/api/products", requireOwner, async (req, res) => {
   try {
     const { products: updatedProducts } = req.body ?? {};
@@ -417,7 +541,8 @@ app.patch("/api/products", requireOwner, async (req, res) => {
 
       if (
         product.pricePerKg !== null &&
-        (!Number.isFinite(product.pricePerKg) || product.pricePerKg < 0)
+        (!Number.isFinite(product.pricePerKg) ||
+          product.pricePerKg < 0)
       ) {
         return res.status(400).json({
           error: "Product prices must be zero or greater.",
@@ -425,65 +550,48 @@ app.patch("/api/products", requireOwner, async (req, res) => {
       }
 
       const imageUrl = product.imageUrl ?? product.image ?? "";
+      const imageUrls = product.imageUrls ?? [];
 
-     if (
-  typeof imageUrl !== "string" ||
-  imageUrl.length > 2000 ||
-  (imageUrl.trim() !== "" &&
-    !/^https?:\/\/\S+$/i.test(imageUrl.trim()))
-) {
-  return res.status(400).json({
-    error: "The photo must use a valid HTTP or HTTPS image URL.",
-  });
-}
+      if (
+        typeof imageUrl !== "string" ||
+        imageUrl.length > 2000 ||
+        (imageUrl.trim() !== "" &&
+          !/^https?:\/\/\S+$/i.test(imageUrl.trim()))
+      ) {
+        return res.status(400).json({
+          error: "The photo must use a valid HTTP or HTTPS image URL.",
+        });
+      }
 
-if (!Array.isArray(imageUrls) || imageUrls.length > 5) {
-  return res.status(400).json({
-    error: "You can add a maximum of five product pictures.",
-  });
-}
+      if (!Array.isArray(imageUrls) || imageUrls.length > 5) {
+        return res.status(400).json({
+          error: "You can add a maximum of five product pictures.",
+        });
+      }
 
-const finalImageUrls = imageUrls.length > 0
-  ? imageUrls
-  : imageUrl.trim() !== ""
-    ? [imageUrl.trim()]
-    : [];
-
-if (
-  finalImageUrls.some(
-    (url) =>
-      typeof url !== "string" ||
-      url.length > 2000 ||
-      !/^https?:\/\/\S+$/i.test(url.trim())
-  )
-) {
-  return res.status(400).json({
-    error: "All product pictures must have valid HTTP or HTTPS URLs.",
-  });
-}
-
-if (!Array.isArray(imageUrls) || imageUrls.length > 5) {
-  return res.status(400).json({
-    error: "You can add a maximum of five product pictures.",
-  });
-}
-
-      if (imageUrl) {
-        try {
-          const url = new URL(imageUrl);
-          if (!["http:", "https:"].includes(url.protocol)) {
-            throw new Error("Unsupported URL protocol.");
-          }
-        } catch {
-          return res.status(400).json({
-            error: "Enter a valid HTTP or HTTPS photo URL.",
-          });
-        }
+      if (
+        imageUrls.some(
+          (url) =>
+            typeof url !== "string" ||
+            url.length > 2000 ||
+            !/^https?:\/\/\S+$/i.test(url.trim())
+        )
+      ) {
+        return res.status(400).json({
+          error: "All product pictures must have valid HTTP or HTTPS URLs.",
+        });
       }
     }
 
     const normalizedProducts = updatedProducts.map((product) => {
       const imageUrl = product.imageUrl ?? product.image ?? "";
+      const imageUrls = product.imageUrls ?? [];
+
+      const finalImageUrls = imageUrls.length > 0
+        ? imageUrls.map((url) => url.trim())
+        : imageUrl.trim() !== ""
+          ? [imageUrl.trim()]
+          : [];
 
       return {
         id: product.id,
@@ -492,8 +600,9 @@ if (!Array.isArray(imageUrls) || imageUrls.length > 5) {
         pricePerKg: product.pricePerKg,
         unit: product.unit.trim(),
         available: product.available,
-        image: imageUrl,
-        imageUrl,
+        image: finalImageUrls[0] || "",
+        imageUrl: finalImageUrls[0] || "",
+        imageUrls: finalImageUrls,
         description: product.description.trim(),
       };
     });
@@ -504,7 +613,8 @@ if (!Array.isArray(imageUrls) || imageUrls.length > 5) {
       message: "Products saved successfully.",
       products: normalizedProducts,
     });
-      } catch (error) {
+
+  } catch (error) {
     console.error("Failed to save products:", error);
     res.status(500).json({
       error: "Could not save products.",

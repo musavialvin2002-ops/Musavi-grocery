@@ -168,19 +168,6 @@ if (isSellerPage) {
           </div>
         </section>
         
-        <section className="seller-section">
-          <p className="eyebrow">SELL WITH MUSAVI'S GROCERY</p>
-          <h2>Are you a seller?</h2>
-          <p>
-            Reach customers by listing your groceries, clothes, shoes,
-            home utensils, and other products.
-          </p>
-          <a className="primary-button" href="/sell">
-            Add Your Products Here
-          </a>
-        </section>
-
-
         <section className="shop-intro" id="shop">
           <p className="eyebrow">FRESH PICKS</p>
           <h2>Your everyday essentials</h2>
