@@ -370,9 +370,7 @@ const allImageUrls = [
         <strong>MUSAVI'S GROCERY</strong>
         <p>Fresh from the Farm, Straight to Your Home.</p>
         <small>
-          Ser      description: formData.get("description") || "",
-      imageUrl: formData.get("imageUrl") || "",
-      available: true,ving customers around Kisii University, Kisii, Kenya.
+          Serving customers around Kisii University, Kisii, Kenya.
         </small>
       </footer>
     </div>
