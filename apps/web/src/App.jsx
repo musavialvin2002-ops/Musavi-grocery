@@ -31,6 +31,9 @@ const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 const [basketMessage, setBasketMessage] = useState("");
 const [sellerMessage, setSellerMessage] = useState("");
 const [sellerSubmitting, setSellerSubmitting] = useState(false);
+const [installPrompt, setInstallPrompt] = useState(null);
+const [isAppInstalled, setIsAppInstalled] = useState(false);
+const [installMessage, setInstallMessage] = useState("");
 
     
   useEffect(() => {
@@ -69,6 +72,32 @@ fetch(`${API_URL}/api/products`)
       .catch((error) => {
         console.error("Could not load shop settings:", error);
       });
+  }, []);
+    useEffect(() => {
+    const handleBeforeInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setInstallPrompt(null);
+      setInstallMessage("MUSAVI'S GROCERY is installed!");
+    };
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    setIsAppInstalled(standalone);
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleAppInstalled);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleAppInstalled);
+    };
   }, []);
   if (isOwnerPage) {
   return <OwnerDashboard />;
@@ -117,6 +146,40 @@ if (isSellerPage) {
   };
 
   const basketTotal = basket.reduce((sum, item) => sum + item.budget, 0);
+  const handleInstallApp = async () => {
+  if (isAppInstalled) {
+    setInstallMessage("MUSAVI'S GROCERY is already installed.");
+    return;
+  }
+
+  if (installPrompt) {
+    await installPrompt.prompt();
+
+    const choice = await installPrompt.userChoice;
+
+    setInstallPrompt(null);
+
+    if (choice.outcome === "accepted") {
+      setInstallMessage("Thank you for installing MUSAVI'S GROCERY!");
+    } else {
+      setInstallMessage("Installation cancelled. You can install later.");
+    }
+
+    return;
+  }
+
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  if (isIOS) {
+    setInstallMessage(
+      "To install: open this website in Safari, tap Share, then Add to Home Screen."
+    );
+  } else {
+    setInstallMessage(
+      "To install: open your browser menu and look for Install app or Add to Home Screen."
+    );
+  }
+};
 
   return (
     <div className="app">
@@ -163,6 +226,20 @@ if (isSellerPage) {
           <a className="primary-button" href="#shop">
             Shop groceries ↓
           </a>
+          <button
+  type="button"
+  className="primary-button install-button"
+  onClick={handleInstallApp}
+  disabled={isAppInstalled}
+>
+  {isAppInstalled ? "✓ App Installed" : "📲 Install MUSAVI'S GROCERY App"}
+</button>
+
+{installMessage && (
+  <p className="hero-note" role="status">
+    {installMessage}
+  </p>
+)}
           <div className="hero-note">
             Simple ordering · Cash on delivery to start
           </div>
